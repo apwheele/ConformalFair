@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data" / "nij_year1.csv"
 RESULTS = ROOT / "results"
 
-TARGETS = [0.45, 0.50, 0.55, 0.60]
+TARGETS = [0.40, 0.45, 0.50, 0.55, 0.60]
 MIN_FLAG = 50
 THRESHOLDS = np.round(np.arange(0.02, 0.981, 0.005), 3)
 

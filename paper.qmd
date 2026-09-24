@@ -15,11 +15,11 @@ abstract: |
   a calibration sample even when the score is not a calibrated probability.
   On the NIJ Georgia parole data, a random forest uses its out-of-bag scores
   as that sample and a CatBoost model uses one holdout from the training data.
-  For target rates of 50% to 60%, Black and White parolees need nearly the
+  For target rates of 45% to 60%, Black and White parolees need nearly the
   same threshold, and the NIJ test set lands within a few percentage points of
-  the rate the calibration sample predicted. At 45% the out-of-bag forest
-  still flags a few hundred people in each group, and the CatBoost holdout
-  does not. Both models have Brier scores near the year-1 leaderboard. Code and data are at https://github.com/apwheele/ConformalFair.
+  the rate the calibration sample predicted. Neither calibration sample can
+  set a 30% rate once 50 people in a group are flagged. Both models
+  have Brier scores near the year-1 leaderboard. Code and data are at https://github.com/apwheele/ConformalFair.
 bibliography: references.bib
 link-citations: true
 format:
@@ -106,6 +106,13 @@ def rate_at(model, race, threshold, split="test"):
     hit = curve[(curve["race"] == race) & (curve["split"] == split)]
     row = hit.iloc[(hit["threshold"] - threshold).abs().argmin()]
     return row
+
+
+def floor_row(model, race, nmin=50):
+    curve = curves[model]
+    hit = curve[(curve["split"] == "test") & (curve["race"] == race) & (curve["n_flag"] >= nmin)]
+    hit = hit.dropna(subset=["fp"])
+    return hit.loc[hit["fp"].idxmin()]
 ```
 
 # Introduction
@@ -114,9 +121,9 @@ Someone has to turn a recidivism risk score into a decision. A parole board, a p
 
 The National Institute of Justice's 2021 recidivism forecasting challenge made that problem explicit [@nij2021challenge; @circo2025replication]. Entrants forecasted the probability of a new arrest for people released from Georgia prisons to parole, and one of the ways the entries were ranked penalized the gap in false positive rates between Black and White parolees [@mohler2021note; @wheeler2021prelim]. The rate in that penalty is the share of people predicted to be arrested who are not. The way to drive the gap to zero was to never predict anyone above one half, so that both rates were zero [@circo2025replication]. That wins the penalty and throws the score away.
 
-This paper keeps the score and sets the rate directly. I sketched the calculation earlier for a single population [@wheeler2024recall; @wheeler2024precision]. The false positive rate at a threshold is fixed once you know what share of each outcome class falls above the threshold and what share of people have the outcome. The class-conditional shares are what a conformal prediction set estimates [@vovk2005algorithmic; @sadinle2019least]. They do not require the score to be a probability that is calibrated to the outcome. Estimating them separately for Black and White parolees, and reading off a threshold for each group, is how you hold the rate at a value you chose.
+This paper keeps the score and sets the rate directly. I sketched the calculation earlier for a single population [@wheeler2024recall; @wheeler2024precision]. The false positive rate at a threshold is fixed once you know what share of each outcome class falls above the threshold and what share of people have the outcome. The class-conditional shares are what a conformal prediction set estimates [@sadinle2019least]. They do not require the score to be a probability that is calibrated to the outcome. Estimating them separately for Black and White parolees, and reading off a threshold for each group, is how you hold the rate at a value you chose.
 
-The short version, on the NIJ data: for target rates of 50% to 60%, the two groups need almost the same threshold. A random forest, using out-of-bag scores as the calibration sample, and a CatBoost model, using one holdout from the training data, both put the test-set rate within a few percentage points of the target in that range. Asking for something stricter means flagging very few people, and the smaller CatBoost holdout is wobbly there. The models themselves are ordinary. Their Brier scores sit near the year-1 leaderboard, which is what one would expect on this dataset [@wheeler2021variance; @circo2025replication].
+The short version, on the NIJ data: for target rates of 45% to 60%, the two groups need almost the same threshold, and the test set comes within a few points of the rate the calibration sample predicted. The calibration samples cannot set a 30% rate once 50 people in a group are flagged. On the test sample the forest stays above 30%, and CatBoost goes under it only in a Black tail that catches a few percent of arrests. The random forest takes its calibration scores from the out-of-bag predictions on the NIJ training sample. CatBoost has no out-of-bag scores, so a slice of that same training sample is held out to set the thresholds, and the model is fit on the rest. Both are then scored on the NIJ test sample. Their Brier scores sit near the year-1 leaderboard [@wheeler2021variance; @circo2025replication].
 
 # Two ways to set a fairness constraint
 
@@ -126,7 +133,7 @@ Work that takes the constraint seriously has gone in two directions. One changes
 
 The other direction leaves the fitted scores alone and changes the decision. @corbett2017algorithmic set different thresholds by group to equalize an error rate, and count what that costs. @wheeler2020allocating does the analogous thing for hot-spots policing: rank places by crime, then choose a set of places subject to a cap on the racial composition of the stops that would follow. An earlier note on the ProPublica risk-assessment data plots, for each group, the false positive rate you should expect at each threshold, and reads the group-specific thresholds off that plot [@wheeler2020balancing]. That plot needs either a calibrated probability or a batch of cases whose outcomes you treat as known. The calculation below replaces both with the class-conditional coverage of the score.
 
-Conformal prediction has already been used on recidivism and probation outcomes, as a way to return a set of outcome classes with a coverage guarantee rather than a single label [@kuchibhotla2023nested]. The use here is narrower. I only need the threshold on a single score that puts a chosen share of each outcome class above it. @sadinle2019least is the classification version of that idea: the threshold is a quantile of the scores in the class you want to cover. @wheeler2024precision is the extra step, from those two quantiles and the base rate to the false positive rate among the people the threshold flags.
+Conformal prediction has already been used on criminal justice risk scores. @kuchibhotla2023nested return a set of outcome classes for probation forecasts, with a coverage guarantee, instead of a single label. @berk2024transport put that together with an optimal-transport adjustment of the covariates, so people in one racial group are scored as if they had the covariate distribution of the other, and then use the conformal sets to check whether the risk algorithm treats the groups fairly. The use here is narrower. I only need the threshold on a single score that puts a chosen share of each outcome class above it. @sadinle2019least is the classification version of that idea: the threshold is a quantile of the scores in the class you want to cover. @wheeler2024precision is the extra step, from those two quantiles and the base rate to the false positive rate among the people the threshold flags.
 
 # From coverage to a false positive rate
 
@@ -146,7 +153,7 @@ $$
 P(Y = 0 \mid S \ge t) = \frac{c_0(t)}{c_0(t) + c_1(t)\, m}.
 $$
 
-Here $c_0 = 0.40$, $c_1 = 0.90$, and $m = 0.20 / 0.80 = 0.25$, so $0.40 / (0.40 + 0.90 \times 0.25) = 0.64$. This is an identity on a given sample. It is an estimate for a new sample when the new sample has the same base rate and the same distribution of scores within each outcome class. That is the exchangeability conformal sets already ask for [@vovk2005algorithmic]. Nothing in the formula uses $S$ as a calibrated probability. Any score with the same ordering would do, which is why a badly scaled model can still have a usable threshold.
+Here $c_0 = 0.40$, $c_1 = 0.90$, and $m = 0.20 / 0.80 = 0.25$, so $0.40 / (0.40 + 0.90 \times 0.25) = 0.64$. This is an identity on a given sample. It is an estimate for a new sample when the new sample has the same base rate and the same distribution of scores within each outcome class. That is the exchangeability the conformal coverage result uses [@sadinle2019least]. Nothing in the formula uses $S$ as a calibrated probability. Any score with the same ordering would do, which is why a badly scaled model can still have a usable threshold.
 
 To hold the rate at a target $\tau$, search a grid of thresholds and keep a cut whose estimated rate is at or below $\tau$. Several cuts will usually qualify. I take the one with the highest recall, $c_1(t)$, so the threshold flags as many of the people who will be arrested as the cap allows. The estimated rate in a small tail is jumpy and need not fall as the threshold rises [@wheeler2024precision]. I ignore cuts that flag fewer than 50 people in the calibration sample. If no remaining cut meets $\tau$, the target is below what the score can support at that sample size.
 
@@ -162,7 +169,11 @@ The data are the NIJ Recidivism Forecasting Challenge full file: 25,835 people r
 
 The predictors are the round-1 fields, the information available at the start of supervision: age, gender, supervision level and risk score, education, prison offense and time served, gang membership, residence PUMA, and the prior arrest and conviction counts [@wheeler2021variance]. Counts that NIJ top-coded, such as "10 or more," keep the leading number. Missing values are a separate code. Race is not a predictor. It is used only to estimate the curves and to pick the threshold. Gender stays in the model, because the constraint being set is the racial one. Fields that record what happened during supervision, such as drug tests, violations, and employment, are left out. Those belong to the later rounds of the challenge, and they are measured over the same window as the outcome.
 
-The random forest is 500 trees, with depth 9, at least 90 rows required to split a node, and 8 features considered at each split (`scikit-learn`, seed 10) [@pedregosa2011scikit]. Those are the settings a search over depth, split size, and features selected for this dataset [@wheeler2022tune]. It is fit on the whole training sample. Every training row has an out-of-bag score, and those scores are the calibration sample. The CatBoost model is 500 iterations, depth 6, learning rate 0.08, with the non-count fields treated as categories [@prokhorenkova2018catboost]. The training sample is split once, stratified on race and the outcome, into `{python} f"{int(split_n['fit']):,}"` rows for fitting and `{python} f"{int(split_n['calib']):,}"` rows for the curves (25%, seed 10). A second CatBoost model, fit on all `{python} f"{int(split_n['train']):,}"` training rows with the same settings, is used only for the accuracy comparison. Thresholds for CatBoost come from the holdout model. The NIJ test sample is not used to fit either model or to choose any threshold.
+Everything below uses the challenge's own split. The training sample is `{python} f"{len(train):,}"` people. The test sample is `{python} f"{len(test):,}"`. No threshold is chosen on the test sample.
+
+The random forest is 500 trees, with depth 9, at least 90 rows required to split a node, and 8 features considered at each split (`scikit-learn`, seed 10) [@pedregosa2011scikit]. Those are the settings a search over depth, split size, and features selected for this dataset [@wheeler2022tune]. It is fit on the whole training sample. Every training row has an out-of-bag score, and those scores are the calibration sample the thresholds are read from.
+
+CatBoost has no out-of-bag scores, so the conformal sample has to be held out of the training sample [@prokhorenkova2018catboost]. That training sample is split once, stratified on race and the outcome, into `{python} f"{int(split_n['fit']):,}"` rows to fit the model and `{python} f"{int(split_n['calib']):,}"` rows to set the thresholds (25%, seed 10). The model is 500 iterations, depth 6, learning rate 0.08, and the non-count fields are categories. The thresholds from those `{python} f"{int(split_n['calib']):,}"` rows are then applied to the NIJ test sample. I also fit the same specification on all `{python} f"{int(split_n['train']):,}"` training rows. That second fit uses every training row, so it has nothing left to calibrate the conformal thresholds on. It is only a check on how much the holdout costs in accuracy, and it is not in the table below.
 
 ## Accuracy
 
@@ -172,8 +183,7 @@ The random forest is 500 trees, with depth 9, at least 90 rows required to split
 rows = []
 pretty = {
     ("forest", "test"): "Random forest",
-    ("catboost_holdout", "test"): "CatBoost, holdout fit",
-    ("catboost_full", "test"): "CatBoost, full training fit",
+    ("catboost_holdout", "test"): "CatBoost",
 }
 for key, name in pretty.items():
     model, sample = key
@@ -189,72 +199,82 @@ for key, name in pretty.items():
 table = pd.DataFrame(rows)
 caption = (
     ": Brier score and AUC on the NIJ test sample. "
-    "The holdout CatBoost model is the one used for thresholds. "
-    "The full-training CatBoost model is the fairer comparison to the leaderboard. {#tbl-accuracy}"
+    "Both rows are the NIJ test sample. "
+    "The forest is fit on the whole training sample. "
+    "CatBoost is fit on the 75 percent of the training sample left after the conformal holdout. {#tbl-accuracy}"
 )
 print(table.to_markdown(index=False, disable_numparse=True))
 print()
 print(caption)
 ```
 
-@tbl-accuracy is the test-sample accuracy. Lower Brier scores are better. Year-1 leaderboards were separated by gender. Winning small-team male Brier scores sat between 0.1916 and 0.1922, and the female leaderboard was about 0.15 [@wheeler2021variance; @wheeler2021prelim]. The full-training CatBoost model scores `{python} num(A('catboost_full','test','male','brier'), 3)` for men and `{python} num(A('catboost_full','test','female','brier'), 3)` for women. The random forest scores `{python} num(A('forest','test','male','brier'), 3)` and `{python} num(A('forest','test','female','brier'), 3)`. Overall AUCs are `{python} num(A('forest','test','all','auc'), 3)` and `{python} num(A('catboost_full','test','all','auc'), 3)`.
+@tbl-accuracy is the test-sample accuracy. Lower Brier scores are better. Year-1 leaderboards were separated by gender. Winning small-team male Brier scores sat between 0.1916 and 0.1922, and the female leaderboard was about 0.15 [@wheeler2021variance; @wheeler2021prelim]. The random forest scores `{python} num(A('forest','test','male','brier'), 3)` for men and `{python} num(A('forest','test','female','brier'), 3)` for women. CatBoost, fit on the training rows that remain after the holdout, scores `{python} num(A('catboost_holdout','test','male','brier'), 3)` and `{python} num(A('catboost_holdout','test','female','brier'), 3)`. Overall AUCs are `{python} num(A('forest','test','all','auc'), 3)` and `{python} num(A('catboost_holdout','test','all','auc'), 3)`.
 
-On a split of this size the Brier score moves by about 0.002 from one draw to the next, and the AUC by about 0.005, with the models moving together [@wheeler2021variance]. The places on the male leaderboard were decided in the fourth decimal. The male scores, `{python} num(A('forest','test','male','brier'), 3)` for the forest and `{python} num(A('catboost_full','test','male','brier'), 3)` for CatBoost, are in that neighborhood. The female scores are `{python} num(A('forest','test','female','brier'), 3)` and `{python} num(A('catboost_full','test','female','brier'), 3)`. None of that is a different model. Many specifications land in the same place on these data [@circo2025replication], which is the useful fact for the threshold problem: the decision rule below does not depend on squeezing out another thousandth of a Brier score.
+On a split of this size the Brier score moves by about 0.002 from one draw to the next, and the AUC by about 0.005, with the models moving together [@wheeler2021variance]. The places on the male leaderboard were decided in the fourth decimal. The male scores above are in that neighborhood. The female scores are a bit worse than 0.15. None of that is a different model. Many specifications land in the same place on these data [@circo2025replication], which is the useful fact for the threshold problem: the decision rule below does not depend on squeezing out another thousandth of a Brier score.
 
-Fitting CatBoost on three quarters of the training sample instead of all of it changes the test Brier score from `{python} num(A('catboost_full','test','all','brier'), 3)` to `{python} num(A('catboost_holdout','test','all','brier'), 3)`. The out-of-bag Brier score of the forest is `{python} num(A('forest','oob','all','brier'), 3)`, against `{python} num(A('forest','test','all','brier'), 3)` on the test sample.
+Fitting CatBoost on the entire training sample, instead of the `{python} f"{int(split_n['fit']):,}"` rows left after the holdout, changes the test Brier score from `{python} num(A('catboost_holdout','test','all','brier'), 3)` to `{python} num(A('catboost_full','test','all','brier'), 3)`. That fit has no rows left over for the conformal thresholds, so it is not used anywhere else. The out-of-bag Brier score of the forest is `{python} num(A('forest','oob','all','brier'), 3)`, against `{python} num(A('forest','test','all','brier'), 3)` on the test sample.
 
 ## Thresholds
 
-@fig-curves is the plot from @wheeler2020balancing, built from coverage rather than from the probabilities themselves. The line for a group is the false positive rate at each threshold in the calibration sample, restricted to thresholds that flag at least 150 people. The points are the same thresholds on the NIJ test sample, with the same restriction. A threshold of 0.30 flags a set of people in which about 60% are not arrested. A threshold of 0.40 is closer to 45%. The two groups' lines stay near each other over most of that range.
+@fig-curves is the NIJ test sample only. The top row is the false positive rate at each threshold. The bottom row is recall, the share of people in that group who are arrested and fall above the threshold. Blue is Black parolees and orange is White parolees. A threshold is drawn when it flags at least 50 people in that group. The dotted line is a false positive rate of 30%.
 
 ```{python}
 #| label: fig-curves
-#| fig-cap: "False positive rate by threshold and race. The rate is the share of people above the threshold who are not arrested in the first year. Lines are the calibration sample: out-of-bag scores for the random forest, and the training holdout for CatBoost. Points are the NIJ test sample. A threshold is drawn when it flags at least 150 people in that group."
+#| fig-cap: "NIJ test sample. Top: false positive rate, the share of people above the threshold who are not arrested. Bottom: recall, the share of arrests in that group that fall above the threshold. A threshold is drawn when it flags at least 50 people. The dotted line is a false positive rate of 30%."
 #| fig-width: 9
-#| fig-height: 3.8
-fig, axes = plt.subplots(1, 2, figsize=(9, 3.8), sharey=True)
+#| fig-height: 6.2
+fig, axes = plt.subplots(2, 2, figsize=(9, 6.2), sharex=True)
 titles = {"forest": "Random forest", "catboost": "CatBoost"}
-for ax, model in zip(axes, ["forest", "catboost"]):
+metrics = [("fp", "False positive rate", (0.20, 0.75)), ("tpr", "Recall", (0, 1))]
+for col, model in enumerate(["forest", "catboost"]):
     curve = curves[model]
-    for race in ["BLACK", "WHITE"]:
-        sub = curve[curve["race"] == race]
-        for split, kw in [("calib", {"lw": 2}), ("test", {"ls": "none", "marker": "o", "ms": 3.5})]:
-            piece = sub[(sub["split"] == split) & (sub["n_flag"] >= 150)]
-            ax.plot(piece["threshold"], piece["fp"], color=COLOR[race], label=LABEL[race] if split == "calib" else None, **kw)
-    ax.set_xlim(0.15, 0.70)
-    ax.set_ylim(0.25, 0.75)
-    ax.set_title(titles[model])
-    ax.set_xlabel("Score threshold")
-    ax.axhline(0.50, color="#0b0b0b", lw=0.6, ls=":")
-axes[0].set_ylabel("False positive rate")
-axes[0].legend(loc="upper right")
+    for row, (metric, ylab, ylim) in enumerate(metrics):
+        ax = axes[row, col]
+        for race in ["BLACK", "WHITE"]:
+            piece = curve[(curve["race"] == race) & (curve["split"] == "test") & (curve["n_flag"] >= 50)]
+            ax.plot(piece["threshold"], piece[metric], color=COLOR[race], lw=2, label=LABEL[race])
+        ax.set_xlim(0.15, 0.75)
+        ax.set_ylim(*ylim)
+        if row == 0:
+            ax.axhline(0.30, color="#0b0b0b", lw=0.7, ls=":")
+            ax.set_title(titles[model])
+        if col == 0:
+            ax.set_ylabel(ylab)
+        if row == 1:
+            ax.set_xlabel("Score threshold")
+axes[0, 0].legend(loc="upper right")
 fig.tight_layout()
 ```
 
-The dotted line in @fig-curves is a false positive rate of 50%: among the people flagged, half go on to be arrested, against a base rate near 30%. @tbl-thresholds is the cut each group gets at 50%, 55%, and 60%, and what the test sample does at that cut. The calibration rate is the rate on the out-of-bag scores or the holdout. The test rate is the NIJ test sample, which was not used to pick the cut.
+The forest lines stay above the dotted line. On the test sample, once a threshold flags at least 50 people, the lowest false positive rate for the forest is `{python} pct(floor_row('forest','BLACK')['fp'], 1)` for Black parolees (`{python} f"{int(floor_row('forest','BLACK')['n_flag']):,}"` flagged, recall `{python} pct(floor_row('forest','BLACK')['tpr'], 1)`) and `{python} pct(floor_row('forest','WHITE')['fp'], 1)` for White parolees (`{python} f"{int(floor_row('forest','WHITE')['n_flag']):,}"` flagged, recall `{python} pct(floor_row('forest','WHITE')['tpr'], 1)`). CatBoost gets lower for Black parolees, `{python} pct(floor_row('catboost','BLACK')['fp'], 1)` with `{python} f"{int(floor_row('catboost','BLACK')['n_flag']):,}"` people flagged and recall `{python} pct(floor_row('catboost','BLACK')['tpr'], 1)`, and `{python} pct(floor_row('catboost','WHITE')['fp'], 1)` for White parolees (`{python} f"{int(floor_row('catboost','WHITE')['n_flag']):,}"` flagged, recall `{python} pct(floor_row('catboost','WHITE')['tpr'], 1)`). A target of 30% is below the forest entirely, and below CatBoost for White parolees. The one place the test sample goes under 30% is that Black CatBoost tail, and it catches `{python} pct(floor_row('catboost','BLACK')['tpr'], 1)` of the arrests. The calibration samples, which are what the threshold is chosen from, do not get under 30% with 50 people flagged either. The scores are not separated enough. The people with the highest scores are still not arrested often enough for the false positive rate to sit at 30% while flagging a set large enough to use.
+
+@tbl-thresholds is the cut each group gets at 40%, 45%, and 50%, read off the calibration sample, and what the NIJ test sample does at that cut. N calib. is the number of people in that racial group in the calibration sample, the out-of-bag scores for the forest and the training holdout for CatBoost. N test is the same group on the NIJ test sample. Flagged is how many of those test-sample people fall above the threshold.
 
 ```{python}
 #| label: tbl-thresholds
 #| output: asis
 rows = []
 for model, name in [("forest", "Random forest"), ("catboost", "CatBoost")]:
-    for target in [0.50, 0.55, 0.60]:
+    for target in [0.40, 0.45, 0.50]:
         for race in ["BLACK", "WHITE"]:
             rows.append({
                 "Model": name,
                 "Target": pct(target, 0),
                 "Group": LABEL[race],
+                "N calib.": f"{int(C(model, race, target, 'calib_n')):,}",
+                "N test": f"{int(C(model, race, target, 'test_n')):,}",
                 "Threshold": thr(C(model, race, target, "threshold")),
                 "Calibration": pct(C(model, race, target, "calib_fp"), 1),
                 "Test": pct(C(model, race, target, "test_fp"), 1),
-                "Test recall": pct(C(model, race, target, "test_tpr"), 1),
+                "Recall": pct(C(model, race, target, "test_tpr"), 1),
                 "Flagged": f"{int(C(model, race, target, 'test_n_flag')):,}",
             })
 caption = (
-    ": Thresholds that hold the false positive rate at the target. "
-    "Calibration is the out-of-bag sample for the forest and the training holdout for CatBoost. "
-    "Test recall is the share of arrests in that group on the NIJ test sample that the threshold catches. "
-    "Flagged is the number of test-sample people in the group above the threshold. {#tbl-thresholds}"
+    ": Thresholds aimed at a false positive rate of 40%, 45%, or 50%. "
+    "N calib. is the racial group in the calibration sample. "
+    "N test is the same group on the NIJ test sample. "
+    "Flagged is how many of those test-sample people fall above the threshold. "
+    "Recall is the share of arrests in the test-sample group that the threshold catches. {#tbl-thresholds}"
 )
 print(pd.DataFrame(rows).to_markdown(index=False, disable_numparse=True))
 print()
@@ -273,7 +293,7 @@ What the procedure buys, relative to the challenge's fairness score, is a rate y
 
 The thresholds above are fixed from a historical sample. They do not update as new people are scored and their outcomes come in. @chohlas2026learning learn a decision policy online, with the fairness preference stated as something the decisions should trade off as the data arrive. That is the right direction if the threshold has to move in real time. The calculation here is for a batch: estimate the curves once, pick the cuts, and use them until you refit.
 
-A random forest is the convenient case, because the out-of-bag scores are already a calibration sample [@wager2014confidence]. With the depth and split size from @wheeler2022tune, the test Brier score is `{python} num(A('forest','test','all','brier'), 3)`, against `{python} num(A('catboost_full','test','all','brier'), 3)` for CatBoost fit on the full training sample. Anything without an out-of-bag score needs a holdout. I used a quarter of the training sample. That was enough for targets of 55% and 60%, where each group has more than a thousand people flagged on the test set, and it cost about a thousandth of a Brier score. It was not enough for a 45% target in the Black CatBoost tail. How large the holdout should be, and whether several splits would be steadier than one, is a separate question, and this paper does not answer it.
+A random forest is the convenient case, because the out-of-bag scores are already a calibration sample [@wager2014confidence]. With the depth and split size from @wheeler2022tune, the test Brier score is `{python} num(A('forest','test','all','brier'), 3)`, against `{python} num(A('catboost_holdout','test','all','brier'), 3)` for the CatBoost model fit on the training rows that remain after the holdout. Anything without an out-of-bag score needs that holdout, taken from the training sample, before the NIJ test sample is touched. I used a quarter of the training sample. That was enough for targets of 55% and 60%, where each group has more than a thousand people flagged on the test set, and it cost about a thousandth of a Brier score. It was not enough for a 45% target in the Black CatBoost tail. How large the holdout should be, and whether several splits would be steadier than one, is a separate question, and this paper does not answer it.
 
 There is a broader objection to using CatBoost here at all. For decisions with this much at stake, a model someone can read is preferable to a boosted tree, and simple models often predict recidivism about as well [@rudin2019stop; @rudin2020secrecy]. The threshold calculation does not care. A logistic regression, or a short checklist of the sort that often matches a more complicated score, uses the same holdout and the same group-specific cuts. The forest and the boosted tree are illustrations, not a recommendation to deploy either one.
 
