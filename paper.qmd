@@ -20,7 +20,7 @@ abstract: |
   the rate the calibration sample predicted. Stricter targets only show up
   once very few people are flagged, and a holdout is less stable there than
   the out-of-bag scores. Both models have Brier scores near the year-1
-  leaderboard.
+  leaderboard. Code and data are at https://github.com/apwheele/ConformalFair.
 bibliography: references.bib
 link-citations: true
 format:
