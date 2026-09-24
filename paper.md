@@ -11,6 +11,20 @@ This paper keeps the score and sets the rate directly. I sketched the calculatio
 
 The short version, on the NIJ data: for men, a false positive rate of 50% is attainable, Black and White men need nearly the same threshold, and the test sample comes within a few points of the calibration estimate. For women, the calibration sample cannot get the rate down to 50% once 50 people are flagged. The scores are not separated enough, and there are many fewer women in the file. The random forest takes its calibration scores from the out-of-bag predictions on the NIJ training sample. CatBoost has no out-of-bag scores, so a slice of that same training sample is held out to set the thresholds, and the model is fit on the rest. Both are then scored on the NIJ test sample. Their Brier scores sit near the year-1 leaderboard ([Wheeler 2021b](#ref-wheeler2021variance); [Circo and Wheeler 2025](#ref-circo2025replication)).
 
+<a href="#tbl-samples" class="quarto-xref">Table 1</a> is that file. The training sample is the one the models are fit on. The test sample is the challenge’s original holdout, and it is not used to fit the model or to pick a threshold.
+
+| Group       | Train N | Train arrested | Test N | Test arrested |
+|:------------|:--------|:---------------|:-------|:--------------|
+| All         | 18,028  | 29.8%          | 7,807  | 30.1%         |
+| Men         | 15,811  | 31.1%          | 6,857  | 31.2%         |
+| Women       | 2,217   | 20.6%          | 950    | 21.9%         |
+| Black       | 10,313  | 31.0%          | 4,534  | 31.5%         |
+| White       | 7,715   | 28.2%          | 3,273  | 28.1%         |
+| Black men   | 9,570   | 31.7%          | 4,195  | 32.2%         |
+| Black women | 743     | 22.2%          | 339    | 23.0%         |
+| White men   | 6,241   | 30.2%          | 2,662  | 29.7%         |
+| White women | 1,474   | 19.8%          | 611    | 21.3%         |
+
 # Two ways to set a fairness constraint
 
 A false positive rate is one constraint among several, and they conflict ([R. Berk 2016](#ref-berk2016primer); [Kleinberg et al. 2018](#ref-kleinberg2018algorithmic); [Corbett-Davies et al. 2017](#ref-corbett2017algorithmic)). Holding fixed the share of flagged people who do not recidivate is a different requirement from holding fixed the share of non-recidivists who are flagged, or from giving the two groups the same threshold, or from making the score mean the same thing in both groups. Pick one and the others move. The primer in R. Berk ([2016](#ref-berk2016primer)) is the short version for criminal justice risk assessment; Kleinberg et al. ([2018](#ref-kleinberg2018algorithmic)) and Corbett-Davies et al. ([2017](#ref-corbett2017algorithmic)) make the same point and show that equalizing an error rate has a cost in whatever the decision was for.
@@ -23,7 +37,7 @@ Conformal prediction has already been used on criminal justice risk scores. Kuch
 
 # From coverage to a false positive rate
 
-Consider a score $S$ and a binary outcome $Y$, with $Y = 1$ an arrest. Flag a person when $S \ge t$. Write $\pi = P(Y = 1)$ for the base rate. In a sample of 100 people with $\pi = 0.20$, suppose the threshold sits so that 60% of the people who are not arrested fall below it, and 90% of the people who are arrested fall above it. The counts are the ones in <a href="#tbl-counts" class="quarto-xref">Table 1</a>.
+Consider a score $S$ and a binary outcome $Y$, with $Y = 1$ an arrest. Flag a person when $S \ge t$. Write $\pi = P(Y = 1)$ for the base rate. In a sample of 100 people with $\pi = 0.20$, suppose the threshold sits so that 60% of the people who are not arrested fall below it, and 90% of the people who are arrested fall above it. The counts are the ones in <a href="#tbl-counts" class="quarto-xref">Table 2</a>.
 
 |              | No arrest | Arrest |
 |--------------|----------:|-------:|
@@ -49,7 +63,7 @@ A random forest can take its calibration sample from the fitting sample. Each tr
 
 ## Sample and models
 
-The data are the NIJ Recidivism Forecasting Challenge full file: 25,835 people released from Georgia prisons to parole supervision from 2013 through 2015, with the challenge’s original training sample of 18,028 and test sample of 7,807 ([National Institute of Justice 2022](#ref-nij2022data), [2021](#ref-nij2021challenge)). The file contains only Black and White parolees. The outcome is an arrest in the first year after release, `Recidivism_Arrest_Year1`. The training base rate is 29.8% and the test base rate is 30.1%. Split by race and sex, the training arrest rates are 31.7% for Black men (9,570), 30.2% for White men (6,241), 22.2% for Black women (743), and 19.8% for White women (1,474). The test sample is within a point or two of each of those rates. The sex gap is about ten points. The race gap, within sex, is about two points.
+The data are the NIJ Recidivism Forecasting Challenge full file: 25,835 people released from Georgia prisons to parole supervision from 2013 through 2015, with the challenge’s original training sample of 18,028 and test sample of 7,807 ([National Institute of Justice 2022](#ref-nij2022data), [2021](#ref-nij2021challenge)). The file contains only Black and White parolees. The outcome is an arrest in the first year after release, `Recidivism_Arrest_Year1`. The counts and arrest rates are in <a href="#tbl-samples" class="quarto-xref">Table 1</a>. The sex gap is about ten points. The race gap, within sex, is about two points. The test sample is within a point or two of the training rate in every row of that table.
 
 The predictors are the round-1 fields, the information available at the start of supervision: age, gender, supervision level and risk score, education, prison offense and time served, gang membership, residence PUMA, and the prior arrest and conviction counts ([Wheeler 2021b](#ref-wheeler2021variance)). Counts that NIJ top-coded, such as “10 or more,” keep the leading number. Missing values are a separate code. Race is not a predictor. Gender is. The threshold is then chosen separately inside each race-by-sex group, using that group’s own base rate and its own score distribution. Fields that record what happened during supervision, such as drug tests, violations, and employment, are left out. Those belong to the later rounds of the challenge, and they are measured over the same window as the outcome.
 
@@ -78,7 +92,7 @@ CatBoost has no out-of-bag scores, so the conformal sample has to be held out of
 | CatBoost      | White men   | 2,662 | 29.7%     | 0.187 | 0.703 |
 | CatBoost      | White women | 611   | 21.3%     | 0.161 | 0.659 |
 
-<a href="#tbl-accuracy" class="quarto-xref">Table 2</a> is the test-sample accuracy. Lower Brier scores are better. Year-1 leaderboards were separated by gender. Winning small-team male Brier scores sat between 0.1916 and 0.1922, and the female leaderboard was about 0.15 ([Wheeler 2021b](#ref-wheeler2021variance), [2021a](#ref-wheeler2021prelim)). The random forest scores 0.193 for men and 0.157 for women. CatBoost, fit on the training rows that remain after the holdout, scores 0.195 and 0.158. Overall AUCs are 0.700 and 0.693.
+<a href="#tbl-accuracy" class="quarto-xref">Table 3</a> is the test-sample accuracy. Lower Brier scores are better. Year-1 leaderboards were separated by gender. Winning small-team male Brier scores sat between 0.1916 and 0.1922, and the female leaderboard was about 0.15 ([Wheeler 2021b](#ref-wheeler2021variance), [2021a](#ref-wheeler2021prelim)). The random forest scores 0.193 for men and 0.157 for women. CatBoost, fit on the training rows that remain after the holdout, scores 0.195 and 0.158. Overall AUCs are 0.700 and 0.693.
 
 On a split of this size the Brier score moves by about 0.002 from one draw to the next, and the AUC by about 0.005, with the models moving together ([Wheeler 2021b](#ref-wheeler2021variance)). The places on the male leaderboard were decided in the fourth decimal. The male scores above are in that neighborhood. The female scores are a bit worse than 0.15. None of that is a different model. Many specifications land in the same place on these data ([Circo and Wheeler 2025](#ref-circo2025replication)), which is the useful fact for the threshold problem: the decision rule below does not depend on squeezing out another thousandth of a Brier score.
 
@@ -86,11 +100,11 @@ Fitting CatBoost on the entire training sample, instead of the 13,521 rows left 
 
 ## Does the calibration sample match the test sample?
 
-<a href="#fig-check" class="quarto-xref">Figure 1</a> compares the conformal estimate with the NIJ test sample, separately for each race and sex. Each point is one threshold. The horizontal axis is the false positive rate, or the recall, computed inside that group on the calibration sample. The vertical axis is the same rate for the same group and the same threshold on the test sample. A point on the diagonal is a threshold whose estimate transferred. A threshold is drawn only when it flags at least 30 people in that group on both samples. Solid circles are men and open squares are women. Blue is Black and orange is White.
+<a href="#fig-check" class="quarto-xref">Figure 1</a> compares the conformal estimate with the NIJ test sample. Men and women are in separate panels, because they do not cover the same range. Each point is one threshold. The horizontal axis is the false positive rate, or the recall, computed inside that group on the calibration sample. The vertical axis is the same rate on the test sample. A point on the diagonal is a threshold whose estimate transferred. A threshold is drawn only when it flags at least 30 people in that group on both samples. Blue is Black and orange is White.
 
 ![](paper_files/figure-commonmark/fig-check-output-1.png)
 
-For men the points sit on the diagonal. Across thresholds that flag at least 30 people on both samples, the median absolute gap in the false positive rate is under two percentage points for Black men and White men, in both models, and the gap in recall is about the same size. Women are noisier, and their points do not extend down to a low false positive rate. White women’s test rates in <a href="#fig-check" class="quarto-xref">Figure 1</a> stay above 60%. There are 611 White women and 339 Black women in the test sample, against several thousand men in each racial group.
+For men the points sit on the diagonal. Across thresholds that flag at least 30 people on both samples, the median absolute gap in the false positive rate is under two percentage points for Black men and White men, in both models, and the gap in recall is about the same size. Women are noisier. Those points jump off the line because the groups are small. Their points do not extend down to a low false positive rate. White women’s test rates in <a href="#fig-check" class="quarto-xref">Figure 1</a> stay above 60%. There are 611 White women and 339 Black women in the test sample, against several thousand men in each racial group.
 
 ## Thresholds on the test sample
 
@@ -98,9 +112,9 @@ For men the points sit on the diagonal. Across thresholds that flag at least 30 
 
 ![](paper_files/figure-commonmark/fig-curves-output-1.png)
 
-None of the four groups gets under the dotted line and stays there while flagging 30 people. For men the curves bottom out in the mid-30s, and recall at that end is under 10%. For women the curves stop higher. White women do not get below about 60%.
+None of the four groups gets under the dotted line and stays there while flagging 30 people. For men the curves bottom out in the mid-30s, and recall at that end is under 10%. For women the curves stop higher. White women do not get below about 60%. The wiggles, especially on the White women line, are small samples. A threshold that flags a few dozen women changes its rate when a handful of outcomes go the other way. The lines for men are smoother because each point is hundreds of people.
 
-<a href="#tbl-thresholds" class="quarto-xref">Table 3</a> is the attempt to hold the false positive rate at 50%. The threshold is read off the calibration sample. If that sample cannot reach 50% with 50 people flagged, the row is the lowest rate it can reach, and Reached is no. N calib. and N test are the size of that race-by-sex group. Flagged is how many of the test-sample group fall above the threshold.
+<a href="#tbl-thresholds" class="quarto-xref">Table 4</a> is the attempt to hold the false positive rate at 50%. The threshold is read off the calibration sample. If that sample cannot reach 50% with 50 people flagged, the row is the lowest rate it can reach, and Reached is no. N calib. and N test are the size of that race-by-sex group. Flagged is how many of the test-sample group fall above the threshold.
 
 | Model         | Group       | N calib. | N test | Reached | Threshold | Calibration | Test  | Recall | Flagged |
 |:--------------|:------------|:---------|:-------|:--------|:----------|:------------|:------|:-------|:--------|
@@ -129,7 +143,7 @@ A random forest is the convenient case, because the out-of-bag scores are alread
 
 There is a broader objection to using CatBoost here at all. For decisions with this much at stake, a model someone can read is preferable to a boosted tree, and simple models often predict recidivism about as well ([Rudin 2019](#ref-rudin2019stop); [Rudin, Wang, and Coker 2020](#ref-rudin2020secrecy)). The threshold calculation does not care. A logistic regression, or a short checklist of the sort that often matches a more complicated score, uses the same holdout and the same group-specific cuts. The forest and the boosted tree are illustrations, not a recommendation to deploy either one.
 
-Two limits of the empirical piece are worth stating directly. First, exchangeability is doing the work. The calibration sample and the people the threshold will be applied to have to look alike, within race, in the base rate and in the score distributions. A change in who is released, or in what gets recorded as an arrest, breaks that, and the test-sample check would be the way to see it. Second, equal false positive rates are one constraint. For men on this file they are cheap, because Black and White men have similar curves. For women the score cannot reach the same rate at all. Where the curves do separate, equalizing the rate lowers recall in one group relative to the other ([Corbett-Davies et al. 2017](#ref-corbett2017algorithmic)). Someone who wanted a different constraint would build a different curve. The algebra in <a href="#tbl-counts" class="quarto-xref">Table 1</a> is the same either way.
+Two limits of the empirical piece are worth stating directly. First, exchangeability is doing the work. The calibration sample and the people the threshold will be applied to have to look alike, within each race-and-sex group, in the base rate and in the score distributions. A change in who is released, or in what gets recorded as an arrest, breaks that, and the test-sample check would be the way to see it. Second, equal false positive rates are one constraint. For men on this file they are cheap, because Black and White men have similar curves. For women the score cannot reach the same rate at all. Where the curves do separate, equalizing the rate lowers recall in one group relative to the other ([Corbett-Davies et al. 2017](#ref-corbett2017algorithmic)). Someone who wanted a different constraint would build a different curve. The algebra in <a href="#tbl-counts" class="quarto-xref">Table 2</a> is the same either way.
 
 # AI use disclosure
 
