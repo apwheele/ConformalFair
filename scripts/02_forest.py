@@ -1,0 +1,54 @@
+"""Random forest. Out-of-bag scores are the conformal sample."""
+
+import numpy as np
+import pandas as pd
+from sklearn.ensemble import RandomForestClassifier
+
+from common import RESULTS, accuracy_table, choose, curves_for, load, with_test
+from conformalfair.data import feature_columns
+
+N_TREES = 500
+MAX_DEPTH = 5
+MIN_LEAF = 100
+SEED = 10
+
+
+def main() -> None:
+    train, test, features = load()
+    model = RandomForestClassifier(
+        n_estimators=N_TREES,
+        max_depth=MAX_DEPTH,
+        min_samples_leaf=MIN_LEAF,
+        oob_score=True,
+        random_state=SEED,
+        n_jobs=-1,
+    )
+    model.fit(train[features], train["y"])
+    pos = list(model.classes_).index(1)
+    oob = model.oob_decision_function_[:, pos]
+    keep = ~np.isnan(oob)
+    test_score = model.predict_proba(test[features])[:, pos]
+
+    calib = train.loc[keep]
+    curves = pd.concat([
+        curves_for(calib["race"], calib["y"].to_numpy(), oob[keep], "calib"),
+        curves_for(test["race"], test["y"].to_numpy(), test_score, "test"),
+    ], ignore_index=True)
+    chosen = with_test(choose(curves, "calib"), test, test_score)
+    chosen.insert(0, "model", "forest")
+    accuracy = pd.concat([
+        accuracy_table("forest", "oob", calib["race"], calib["y"], oob[keep], calib["Gender"]),
+        accuracy_table("forest", "test", test["race"], test["y"], test_score, test["Gender"]),
+    ], ignore_index=True)
+
+    RESULTS.mkdir(parents=True, exist_ok=True)
+    curves.to_csv(RESULTS / "curves_forest.csv", index=False)
+    chosen.to_csv(RESULTS / "chosen_forest.csv", index=False)
+    accuracy.to_csv(RESULTS / "accuracy_forest.csv", index=False)
+    print(f"oob rows {int(keep.sum())} of {len(train)}; features {len(feature_columns(train))}")
+    print(accuracy.to_string(index=False))
+    print(chosen[["race", "target", "threshold", "calib_fp", "test_fp", "calib_tpr", "test_tpr", "test_n_flag"]].to_string(index=False))
+
+
+if __name__ == "__main__":
+    main()
