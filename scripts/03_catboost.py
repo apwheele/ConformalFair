@@ -8,7 +8,7 @@ import pandas as pd
 from catboost import CatBoostClassifier
 from sklearn.model_selection import train_test_split
 
-from common import RESULTS, accuracy_table, choose, curves_for, load, with_test
+from common import RESULTS, accuracy_table, choose, curves_for, group_labels, load, with_test
 from conformalfair.data import categorical_columns
 
 HOLDOUT = 0.25
@@ -50,7 +50,9 @@ def _score(model: CatBoostClassifier, frame: pd.DataFrame, features: list[str], 
 def main() -> None:
     train, test, features = load()
     cat_cols = categorical_columns(train)
-    strata = train["race"] + "_" + train["y"].astype(str)
+    train["group"] = group_labels(train)
+    test["group"] = group_labels(test)
+    strata = train["group"] + "_" + train["y"].astype(str)
     fit, calib = train_test_split(train, test_size=HOLDOUT, random_state=SEED, stratify=strata)
     fit = fit.reset_index(drop=True)
     calib = calib.reset_index(drop=True)
@@ -60,8 +62,8 @@ def main() -> None:
     test_score = _score(holdout_model, test, features, cat_cols)
 
     curves = pd.concat([
-        curves_for(calib["race"], calib["y"].to_numpy(), calib_score, "calib"),
-        curves_for(test["race"], test["y"].to_numpy(), test_score, "test"),
+        curves_for(calib["group"], calib["y"].to_numpy(), calib_score, "calib"),
+        curves_for(test["group"], test["y"].to_numpy(), test_score, "test"),
     ], ignore_index=True)
     chosen = with_test(choose(curves, "calib"), test, test_score)
     chosen.insert(0, "model", "catboost")
@@ -70,9 +72,9 @@ def main() -> None:
     full_test = _score(full_model, test, features, cat_cols)
 
     accuracy = pd.concat([
-        accuracy_table("catboost_holdout", "calib", calib["race"], calib["y"], calib_score, calib["Gender"]),
-        accuracy_table("catboost_holdout", "test", test["race"], test["y"], test_score, test["Gender"]),
-        accuracy_table("catboost_full", "test", test["race"], test["y"], full_test, test["Gender"]),
+        accuracy_table("catboost_holdout", "calib", calib["group"], calib["y"], calib_score, calib["Gender"]),
+        accuracy_table("catboost_holdout", "test", test["group"], test["y"], test_score, test["Gender"]),
+        accuracy_table("catboost_full", "test", test["group"], test["y"], full_test, test["Gender"]),
     ], ignore_index=True)
 
     sizes = pd.DataFrame([
@@ -89,7 +91,7 @@ def main() -> None:
     sizes.to_csv(RESULTS / "catboost_split.csv", index=False)
     print(sizes.to_string(index=False))
     print(accuracy.to_string(index=False))
-    print(chosen[["race", "target", "threshold", "calib_fp", "test_fp", "calib_tpr", "test_tpr", "test_n_flag"]].to_string(index=False))
+    print(chosen[["group", "target", "met", "threshold", "calib_fp", "test_fp", "calib_tpr", "test_tpr", "test_n_flag"]].to_string(index=False))
 
 
 if __name__ == "__main__":

@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 
 from conformalfair.conformal import (
+    GROUP_ORDER,
     GROUPS,
     auc_score,
     brier_score,
@@ -32,8 +33,14 @@ def load() -> tuple[pd.DataFrame, pd.DataFrame, list[str]]:
     return train, test, features
 
 
-def curves_for(race, y, score, split: str) -> pd.DataFrame:
-    out = group_curves(race, y, score, THRESHOLDS)
+def group_labels(frame: pd.DataFrame) -> pd.Series:
+    sex = frame["Gender"].map({1: "men", 0: "women"})
+    race = frame["race"].map({"BLACK": "Black", "WHITE": "White"})
+    return race + " " + sex
+
+
+def curves_for(group, y, score, split: str) -> pd.DataFrame:
+    out = group_curves(group, y, score, THRESHOLDS)
     out.insert(0, "split", split)
     return out
 
@@ -41,7 +48,7 @@ def curves_for(race, y, score, split: str) -> pd.DataFrame:
 def with_test(chosen: pd.DataFrame, test: pd.DataFrame, score: np.ndarray) -> pd.DataFrame:
     rows = []
     for rec in chosen.to_dict("records"):
-        mask = test["race"].to_numpy() == rec["race"]
+        mask = test["group"].to_numpy() == rec["group"]
         got = realized_fp(test.loc[mask, "y"].to_numpy(), score[mask], rec["threshold"])
         rec["test_fp"] = got["fp"]
         rec["test_tpr"] = got["tpr"]
@@ -52,7 +59,7 @@ def with_test(chosen: pd.DataFrame, test: pd.DataFrame, score: np.ndarray) -> pd
     return pd.DataFrame(rows)
 
 
-def accuracy_table(model: str, sample: str, race, y, score, gender) -> pd.DataFrame:
+def accuracy_table(model: str, sample: str, group, y, score, gender) -> pd.DataFrame:
     rows = []
 
     def add(group: str, mask) -> None:
@@ -70,8 +77,8 @@ def accuracy_table(model: str, sample: str, race, y, score, gender) -> pd.DataFr
 
     n = len(y)
     add("all", np.ones(n, dtype=bool))
-    for group in GROUPS:
-        add(group, np.asarray(race) == group)
+    for name in GROUP_ORDER:
+        add(name, np.asarray(group) == name)
     add("male", np.asarray(gender) == 1)
     add("female", np.asarray(gender) == 0)
     return pd.DataFrame(rows)

@@ -4,8 +4,7 @@ import numpy as np
 import pandas as pd
 from sklearn.ensemble import RandomForestClassifier
 
-from common import RESULTS, accuracy_table, choose, curves_for, load, with_test
-from conformalfair.data import feature_columns
+from common import RESULTS, accuracy_table, choose, curves_for, group_labels, load, with_test
 
 # Settings selected for this dataset in Wheeler (2022): depth 9, 90 rows to
 # split a node, 8 features at each split, 500 trees.
@@ -18,6 +17,8 @@ SEED = 10
 
 def main() -> None:
     train, test, features = load()
+    train["group"] = group_labels(train)
+    test["group"] = group_labels(test)
     model = RandomForestClassifier(
         n_estimators=N_TREES,
         max_depth=MAX_DEPTH,
@@ -35,23 +36,23 @@ def main() -> None:
 
     calib = train.loc[keep]
     curves = pd.concat([
-        curves_for(calib["race"], calib["y"].to_numpy(), oob[keep], "calib"),
-        curves_for(test["race"], test["y"].to_numpy(), test_score, "test"),
+        curves_for(calib["group"], calib["y"].to_numpy(), oob[keep], "calib"),
+        curves_for(test["group"], test["y"].to_numpy(), test_score, "test"),
     ], ignore_index=True)
     chosen = with_test(choose(curves, "calib"), test, test_score)
     chosen.insert(0, "model", "forest")
     accuracy = pd.concat([
-        accuracy_table("forest", "oob", calib["race"], calib["y"], oob[keep], calib["Gender"]),
-        accuracy_table("forest", "test", test["race"], test["y"], test_score, test["Gender"]),
+        accuracy_table("forest", "oob", calib["group"], calib["y"], oob[keep], calib["Gender"]),
+        accuracy_table("forest", "test", test["group"], test["y"], test_score, test["Gender"]),
     ], ignore_index=True)
 
     RESULTS.mkdir(parents=True, exist_ok=True)
     curves.to_csv(RESULTS / "curves_forest.csv", index=False)
     chosen.to_csv(RESULTS / "chosen_forest.csv", index=False)
     accuracy.to_csv(RESULTS / "accuracy_forest.csv", index=False)
-    print(f"oob rows {int(keep.sum())} of {len(train)}; features {len(feature_columns(train))}")
+    print(f"oob rows {int(keep.sum())} of {len(train)}; features {len(features)}")
     print(accuracy.to_string(index=False))
-    print(chosen[["race", "target", "threshold", "calib_fp", "test_fp", "calib_tpr", "test_tpr", "test_n_flag"]].to_string(index=False))
+    print(chosen[["group", "target", "threshold", "calib_fp", "test_fp", "calib_tpr", "test_tpr", "test_n_flag"]].to_string(index=False))
 
 
 if __name__ == "__main__":

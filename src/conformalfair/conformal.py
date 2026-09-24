@@ -12,6 +12,7 @@ import numpy as np
 import pandas as pd
 
 GROUPS = ("BLACK", "WHITE")
+GROUP_ORDER = ("Black men", "Black women", "White men", "White women")
 
 
 def decision_fp(tpr: float, fpr_col: float, prop: float) -> float:
@@ -100,24 +101,29 @@ def realized_fp(y: np.ndarray, score: np.ndarray, threshold: float) -> dict:
     return {"n": int(len(y)), "n_pos": n_pos, "n_flag": n_flag, "fp": fp, "tpr": recall}
 
 
-def group_curves(race: np.ndarray, y: np.ndarray, score: np.ndarray, thresholds: np.ndarray) -> pd.DataFrame:
+def group_curves(group: np.ndarray, y: np.ndarray, score: np.ndarray, thresholds: np.ndarray, groups: tuple[str, ...] = GROUP_ORDER) -> pd.DataFrame:
+    labels = np.asarray(group)
     frames = []
-    for group in GROUPS:
-        mask = np.asarray(race) == group
+    for name in groups:
+        mask = labels == name
+        if mask.sum() == 0:
+            continue
         curve = coverage_curve(y[mask], score[mask], thresholds)
-        curve.insert(0, "race", group)
+        curve.insert(0, "group", name)
         frames.append(curve)
     return pd.concat(frames, ignore_index=True)
 
 
-def thresholds_for_targets(curves: pd.DataFrame, targets: list[float], min_flag: int = 50) -> pd.DataFrame:
+def thresholds_for_targets(curves: pd.DataFrame, targets: list[float], min_flag: int = 50, groups: tuple[str, ...] = GROUP_ORDER) -> pd.DataFrame:
     rows = []
-    for group in GROUPS:
-        curve = curves[curves["race"] == group]
+    for group in groups:
+        curve = curves[curves["group"] == group]
+        if curve.empty:
+            continue
         for target in targets:
             chosen = choose_threshold(curve, target, min_flag=min_flag)
             rows.append({
-                "race": group,
+                "group": group,
                 "target": target,
                 "met": bool(chosen["met"]),
                 "threshold": float(chosen["threshold"]),
