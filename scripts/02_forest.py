@@ -7,9 +7,12 @@ from sklearn.ensemble import RandomForestClassifier
 from common import RESULTS, accuracy_table, choose, curves_for, load, with_test
 from conformalfair.data import feature_columns
 
+# Settings selected for this dataset in Wheeler (2022): depth 9, 90 rows to
+# split a node, 8 features at each split, 500 trees.
 N_TREES = 500
-MAX_DEPTH = 5
-MIN_LEAF = 100
+MAX_DEPTH = 9
+MIN_SPLIT = 90
+MAX_FEATURES = 8
 SEED = 10
 
 
@@ -18,7 +21,8 @@ def main() -> None:
     model = RandomForestClassifier(
         n_estimators=N_TREES,
         max_depth=MAX_DEPTH,
-        min_samples_leaf=MIN_LEAF,
+        min_samples_split=MIN_SPLIT,
+        max_features=MAX_FEATURES,
         oob_score=True,
         random_state=SEED,
         n_jobs=-1,

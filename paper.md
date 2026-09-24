@@ -53,17 +53,17 @@ The data are the NIJ Recidivism Forecasting Challenge full file: 25,835 people r
 
 The predictors are the round-1 fields, the information available at the start of supervision: age, gender, supervision level and risk score, education, prison offense and time served, gang membership, residence PUMA, and the prior arrest and conviction counts ([Wheeler 2021b](#ref-wheeler2021variance)). Counts that NIJ top-coded, such as “10 or more,” keep the leading number. Missing values are a separate code. Race is not a predictor. It is used only to estimate the curves and to pick the threshold. Gender stays in the model, because the constraint being set is the racial one. Fields that record what happened during supervision, such as drug tests, violations, and employment, are left out. Those belong to the later rounds of the challenge, and they are measured over the same window as the outcome.
 
-The random forest is 500 trees, depth at most 5, with at least 100 training rows in a leaf (`scikit-learn`, seed 10) ([Pedregosa et al. 2011](#ref-pedregosa2011scikit)). It is fit on the whole training sample. Every training row has an out-of-bag score, and those scores are the calibration sample. The CatBoost model is 500 iterations, depth 6, learning rate 0.08, with the non-count fields treated as categories ([Prokhorenkova et al. 2018](#ref-prokhorenkova2018catboost)). The training sample is split once, stratified on race and the outcome, into 13,521 rows for fitting and 4,507 rows for the curves (25%, seed 10). A second CatBoost model, fit on all 18,028 training rows with the same settings, is used only for the accuracy comparison. Thresholds for CatBoost come from the holdout model. The NIJ test sample is not used to fit either model or to choose any threshold.
+The random forest is 500 trees, with depth 9, at least 90 rows required to split a node, and 8 features considered at each split (`scikit-learn`, seed 10) ([Pedregosa et al. 2011](#ref-pedregosa2011scikit)). Those are the settings a search over depth, split size, and features selected for this dataset ([Wheeler 2022](#ref-wheeler2022tune)). It is fit on the whole training sample. Every training row has an out-of-bag score, and those scores are the calibration sample. The CatBoost model is 500 iterations, depth 6, learning rate 0.08, with the non-count fields treated as categories ([Prokhorenkova et al. 2018](#ref-prokhorenkova2018catboost)). The training sample is split once, stratified on race and the outcome, into 13,521 rows for fitting and 4,507 rows for the curves (25%, seed 10). A second CatBoost model, fit on all 18,028 training rows with the same settings, is used only for the accuracy comparison. Thresholds for CatBoost come from the holdout model. The NIJ test sample is not used to fit either model or to choose any threshold.
 
 ## Accuracy
 
 | Model                       | Group  | N     | Base rate | Brier | AUC   |
 |:----------------------------|:-------|:------|:----------|:------|:------|
-| Random forest               | All    | 7,807 | 30.1%     | 0.193 | 0.692 |
-| Random forest               | Male   | 6,857 | 31.2%     | 0.198 | 0.687 |
-| Random forest               | Female | 950   | 21.9%     | 0.160 | 0.698 |
-| Random forest               | Black  | 4,534 | 31.5%     | 0.200 | 0.680 |
-| Random forest               | White  | 3,273 | 28.1%     | 0.184 | 0.709 |
+| Random forest               | All    | 7,807 | 30.1%     | 0.189 | 0.700 |
+| Random forest               | Male   | 6,857 | 31.2%     | 0.193 | 0.696 |
+| Random forest               | Female | 950   | 21.9%     | 0.157 | 0.706 |
+| Random forest               | Black  | 4,534 | 31.5%     | 0.196 | 0.689 |
+| Random forest               | White  | 3,273 | 28.1%     | 0.179 | 0.715 |
 | CatBoost, holdout fit       | All    | 7,807 | 30.1%     | 0.190 | 0.694 |
 | CatBoost, holdout fit       | Male   | 6,857 | 31.2%     | 0.194 | 0.690 |
 | CatBoost, holdout fit       | Female | 950   | 21.9%     | 0.158 | 0.695 |
@@ -75,11 +75,11 @@ The random forest is 500 trees, depth at most 5, with at least 100 training rows
 | CatBoost, full training fit | Black  | 4,534 | 31.5%     | 0.195 | 0.691 |
 | CatBoost, full training fit | White  | 3,273 | 28.1%     | 0.180 | 0.706 |
 
-<a href="#tbl-accuracy" class="quarto-xref">Table 2</a> is the test-sample accuracy. Lower Brier scores are better. Year-1 leaderboards were separated by gender. Winning small-team male Brier scores sat between 0.1916 and 0.1922, and the female leaderboard was about 0.15 ([Wheeler 2021b](#ref-wheeler2021variance), [2021a](#ref-wheeler2021prelim)). The full-training CatBoost model scores 0.193 for men and 0.158 for women. The random forest scores 0.198 and 0.160. Overall AUCs are 0.692 and 0.698.
+<a href="#tbl-accuracy" class="quarto-xref">Table 2</a> is the test-sample accuracy. Lower Brier scores are better. Year-1 leaderboards were separated by gender. Winning small-team male Brier scores sat between 0.1916 and 0.1922, and the female leaderboard was about 0.15 ([Wheeler 2021b](#ref-wheeler2021variance), [2021a](#ref-wheeler2021prelim)). The full-training CatBoost model scores 0.193 for men and 0.158 for women. The random forest scores 0.193 and 0.157. Overall AUCs are 0.700 and 0.698.
 
-On a split of this size the Brier score moves by about 0.002 from one draw to the next, and the AUC by about 0.005, with the models moving together ([Wheeler 2021b](#ref-wheeler2021variance)). The places on the male leaderboard were decided in the fourth decimal. A male score of 0.193 is in that neighborhood. The forest is a bit further off, and the female scores are a bit worse than 0.15. None of that is a different model. Many specifications land in the same place on these data ([Circo and Wheeler 2025](#ref-circo2025replication)), which is the useful fact for the threshold problem: the decision rule below does not depend on squeezing out another thousandth of a Brier score.
+On a split of this size the Brier score moves by about 0.002 from one draw to the next, and the AUC by about 0.005, with the models moving together ([Wheeler 2021b](#ref-wheeler2021variance)). The places on the male leaderboard were decided in the fourth decimal. The male scores, 0.193 for the forest and 0.193 for CatBoost, are in that neighborhood. The female scores are 0.157 and 0.158. None of that is a different model. Many specifications land in the same place on these data ([Circo and Wheeler 2025](#ref-circo2025replication)), which is the useful fact for the threshold problem: the decision rule below does not depend on squeezing out another thousandth of a Brier score.
 
-Fitting CatBoost on three quarters of the training sample instead of all of it changes the test Brier score from 0.189 to 0.190. The out-of-bag Brier score of the forest is 0.192, against 0.193 on the test sample.
+Fitting CatBoost on three quarters of the training sample instead of all of it changes the test Brier score from 0.189 to 0.190. The out-of-bag Brier score of the forest is 0.189, against 0.189 on the test sample.
 
 ## Thresholds
 
@@ -91,12 +91,12 @@ The dotted line in <a href="#fig-curves" class="quarto-xref">Figure 1</a> is a 
 
 | Model         | Target | Group | Threshold | Calibration | Test  | Test recall | Flagged |
 |:--------------|:-------|:------|:----------|:------------|:------|:------------|:--------|
-| Random forest | 50%    | Black | 0.380     | 49.6%       | 48.7% | 30.6%       | 850     |
-| Random forest | 50%    | White | 0.380     | 49.7%       | 45.7% | 35.3%       | 599     |
-| Random forest | 55%    | Black | 0.335     | 54.9%       | 54.5% | 53.2%       | 1,668   |
-| Random forest | 55%    | White | 0.340     | 54.9%       | 54.3% | 54.3%       | 1,095   |
-| Random forest | 60%    | Black | 0.285     | 59.9%       | 59.3% | 76.4%       | 2,676   |
-| Random forest | 60%    | White | 0.300     | 59.5%       | 60.0% | 71.6%       | 1,648   |
+| Random forest | 50%    | Black | 0.410     | 49.8%       | 47.5% | 35.2%       | 956     |
+| Random forest | 50%    | White | 0.405     | 49.8%       | 46.2% | 38.5%       | 658     |
+| Random forest | 55%    | Black | 0.345     | 54.9%       | 52.8% | 56.8%       | 1,718   |
+| Random forest | 55%    | White | 0.345     | 54.6%       | 54.1% | 56.0%       | 1,121   |
+| Random forest | 60%    | Black | 0.270     | 59.7%       | 58.9% | 77.6%       | 2,696   |
+| Random forest | 60%    | White | 0.280     | 60.0%       | 60.3% | 74.3%       | 1,722   |
 | CatBoost      | 50%    | Black | 0.500     | 49.7%       | 41.8% | 19.6%       | 479     |
 | CatBoost      | 50%    | White | 0.400     | 49.3%       | 48.9% | 40.7%       | 732     |
 | CatBoost      | 55%    | Black | 0.325     | 54.7%       | 54.8% | 59.9%       | 1,891   |
@@ -104,11 +104,11 @@ The dotted line in <a href="#fig-curves" class="quarto-xref">Figure 1</a> is a 
 | CatBoost      | 60%    | Black | 0.245     | 59.9%       | 59.9% | 78.8%       | 2,805   |
 | CatBoost      | 60%    | White | 0.240     | 59.6%       | 62.6% | 77.6%       | 1,907   |
 
-For the random forest at a target of 55%, Black parolees get a threshold of 0.335 and White parolees 0.340. The test-sample rates are 54.5% and 54.3%, against calibration rates of 54.9% and 54.9%. Recall on the test sample is 53.2% and 54.3%. At 50% both groups get 0.380, and the test rates are 48.7% and 45.7%. At 60% the thresholds separate slightly, 0.285 and 0.300, and the test rates are 59.3% and 60.0%.
+For the random forest at a target of 55%, Black parolees get a threshold of 0.345 and White parolees 0.345. The test-sample rates are 52.8% and 54.1%, against calibration rates of 54.9% and 54.6%. Recall on the test sample is 56.8% and 56.0%. At 50% the thresholds are 0.410 and 0.405, and the test rates are 47.5% and 46.2%. At 60% the thresholds separate slightly, 0.270 and 0.280, and the test rates are 58.9% and 60.3%.
 
 CatBoost tells the same story where the holdout has enough people above the cut. At 55% both groups get 0.325, with test rates 54.8% and 56.5%. At 50% the holdout does push the thresholds apart: 0.500 for Black parolees and 0.400 for White parolees, with calibration rates of 49.7% and 49.3%. On the test sample those rates are 41.8% and 48.9%. The White cut transfers. The Black cut was set in a thinner part of a smaller calibration sample, and the test rate comes in low. A target of 45% is worse in that tail: the Black CatBoost threshold flags 74 people on the test sample and the rate is 32.4%, not 45%. I would not use a cut estimated from a few dozen holdout cases.
 
-The substantive result on this file is that the curves are close. Black and White parolees have similar base rates, race is not in the score, and a common threshold already produces similar false positive rates over the range where the estimate is stable. The procedure is still what you would use if the curves separated. You would see it in <a href="#fig-curves" class="quarto-xref">Figure 1</a>, the way the two lines separate in the ProPublica example in Wheeler ([2020b](#ref-wheeler2020balancing)). They do not separate much here. At a forest threshold of 0.40 the test rates are 46.4% for Black parolees (582 flagged) and 41.6% for White parolees (389 flagged). That is a few points, and it is about as large a gap as the middle of these curves shows.
+The substantive result on this file is that the curves are close. Black and White parolees have similar base rates, race is not in the score, and a common threshold already produces similar false positive rates over the range where the estimate is stable. The procedure is still what you would use if the curves separated. You would see it in <a href="#fig-curves" class="quarto-xref">Figure 1</a>, the way the two lines separate in the ProPublica example in Wheeler ([2020b](#ref-wheeler2020balancing)). They do not separate much here. At a forest threshold of 0.40 the test rates are 49.0% for Black parolees (1,050 flagged) and 46.9% for White parolees (697 flagged). That is a few points, and it is about as large a gap as the middle of these curves shows.
 
 What the procedure buys, relative to the challenge’s fairness score, is a rate you pick. A target of 55% still catches about half of the people who will be arrested. Setting every prediction below one half, so that both false positive rates are zero, catches none of them ([Circo and Wheeler 2025](#ref-circo2025replication)).
 
@@ -116,7 +116,7 @@ What the procedure buys, relative to the challenge’s fairness score, is a rate
 
 The thresholds above are fixed from a historical sample. They do not update as new people are scored and their outcomes come in. Chohlas-Wood et al. ([2026](#ref-chohlas2026learning)) learn a decision policy online, with the fairness preference stated as something the decisions should trade off as the data arrive. That is the right direction if the threshold has to move in real time. The calculation here is for a batch: estimate the curves once, pick the cuts, and use them until you refit.
 
-A random forest is the convenient case, because the out-of-bag scores are already a calibration sample ([Wager, Hastie, and Efron 2014](#ref-wager2014confidence)). It is not, on these data, quite as accurate as CatBoost, and on other problems the gap between a shallow forest and a boosted tree will be larger. Anything without an out-of-bag score needs a holdout. I used a quarter of the training sample. That was enough for targets of 55% and 60%, where each group has more than a thousand people flagged on the test set, and it cost about a thousandth of a Brier score. It was not enough for a 45% target in the Black CatBoost tail. How large the holdout should be, and whether several splits would be steadier than one, is a separate question, and this paper does not answer it.
+A random forest is the convenient case, because the out-of-bag scores are already a calibration sample ([Wager, Hastie, and Efron 2014](#ref-wager2014confidence)). With the depth and split size from Wheeler ([2022](#ref-wheeler2022tune)), the test Brier score is 0.189, against 0.189 for CatBoost fit on the full training sample. Anything without an out-of-bag score needs a holdout. I used a quarter of the training sample. That was enough for targets of 55% and 60%, where each group has more than a thousand people flagged on the test set, and it cost about a thousandth of a Brier score. It was not enough for a 45% target in the Black CatBoost tail. How large the holdout should be, and whether several splits would be steadier than one, is a separate question, and this paper does not answer it.
 
 There is a broader objection to using CatBoost here at all. For decisions with this much at stake, a model someone can read is preferable to a boosted tree, and simple models often predict recidivism about as well ([Rudin 2019](#ref-rudin2019stop); [Rudin, Wang, and Coker 2020](#ref-rudin2020secrecy)). The threshold calculation does not care. A logistic regression, or a short checklist of the sort that often matches a more complicated score, uses the same holdout and the same group-specific cuts. The forest and the boosted tree are illustrations, not a recommendation to deploy either one.
 
@@ -259,6 +259,12 @@ Wheeler, Andrew P. 2020a. “Allocating Police Resources While Limiting Racial I
 <div id="ref-wheeler2021variance" class="csl-entry">
 
 ———. 2021b. “Variance of Leaderboard Metrics for Competitions.” <https://andrewpwheeler.com/2021/07/24/variance-of-leaderboard-metrics-for-competitions/>.
+
+</div>
+
+<div id="ref-wheeler2022tune" class="csl-entry">
+
+———. 2022. “Hyperparameter Tuning for Random Forests.” <https://andrewpwheeler.com/2022/10/10/hyperparameter-tuning-for-random-forests/>.
 
 </div>
 
