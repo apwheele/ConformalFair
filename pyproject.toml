@@ -1,7 +1,7 @@
 [project]
 name = "conformalfair"
 version = "0.1.0"
-description = "Equal false positive rates for recidivism risk scores via conformal prediction sets"
+description = "Equal false discovery rates for recidivism risk scores via Mondrian conformal prediction"
 readme = "README.md"
 authors = [
     { name = "apwheele", email = "apwheele@gmail.com" }

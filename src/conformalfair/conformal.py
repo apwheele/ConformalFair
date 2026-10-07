@@ -1,9 +1,11 @@
-"""False positive rates from class-conditional score coverage.
+"""False discovery rates from class-conditional score coverage.
 
-The quantity estimated here is the share of people flagged by a threshold who
-do not have the outcome, FP / (FP + TP). Conformal (class-conditional) coverage
-supplies the two column rates, and the base rate turns those into this row rate.
-The score does not have to be a calibrated probability.
+The quantity estimated here is the false discovery rate, the share of people
+flagged by a threshold who do not have the outcome, FP / (FP + TP). Conformal
+(class-conditional) coverage supplies the two column rates, and the base rate
+turns those into this row rate. The score does not have to be a calibrated
+probability. The `fp` columns hold this rate. The NIJ challenge's false
+positive rate, FP / (FP + TN), is the column rate `fpr_col`.
 """
 
 from __future__ import annotations
@@ -87,7 +89,7 @@ def choose_threshold(curve: pd.DataFrame, target: float, min_flag: int = 50) -> 
 
 
 def realized_fp(y: np.ndarray, score: np.ndarray, threshold: float) -> dict:
-    """False positive rate and recall on a labeled sample at one threshold."""
+    """False discovery rate and recall on a labeled sample at one threshold."""
     y = np.asarray(y).astype(int)
     score = np.asarray(score, dtype=float)
     flagged = score >= threshold

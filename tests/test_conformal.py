@@ -32,7 +32,7 @@ def test_small_tail_does_not_set_the_threshold():
         "n": [1000, 1000, 1000],
         "prop": [0.3, 0.3, 0.3],
     })
-    # Two people at 0.9 have a false positive rate of 0, and 120 people at 0.5
+    # Two people at 0.9 have a false discovery rate of 0, and 120 people at 0.5
     # have a rate of 0.49. The cut that catches the most arrests under a cap of 0.5 is 0.5.
     chosen = choose_threshold(curve, 0.5)
     assert chosen["threshold"] == 0.5
